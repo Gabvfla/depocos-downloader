@@ -1,6 +1,7 @@
 """Compact desktop interface for DePoços Downloader."""
 import ctypes
 import sys
+import subprocess
 from math import cos, exp, sin, sqrt
 from pathlib import Path
 
@@ -18,7 +19,8 @@ from PyQt5.QtWidgets import (
 )
 
 from downloader import Worker, base_path, validate_url
-from desktop import SHORTCUT, Desktop, set_startup
+from desktop import Desktop, set_startup
+from updates import VERSION, newer_install, update_root
 
 
 STYLE = """
@@ -452,7 +454,7 @@ class YouTubeDownloader(QMainWindow):
         bar.addWidget(title, 1)
         for text, name, role, action in (
             ('−', 'Minimizar', 'chrome', self.showMinimized),
-            ('×', f'Recolher para a bandeja · {SHORTCUT}' if self.stay_in_tray else 'Fechar',
+            ('×', 'Recolher para a bandeja' if self.stay_in_tray else 'Fechar',
              'close', self.request_close),
         ):
             control = button(text, action, role)
@@ -873,6 +875,12 @@ class YouTubeDownloader(QMainWindow):
             self.progress_bar.setRange(0, 100)
             self.set_status('Cancelando… A etapa em andamento precisa terminar.')
 
+    def keyPressEvent(self, event):
+        if self.stay_in_tray and event.key() == Qt.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(event)
+
     def closeEvent(self, event):
         if self.stay_in_tray:
             self.window_motion.stop()
@@ -895,13 +903,26 @@ def main():
     app = QApplication(sys.argv)
     app.setStyle('Fusion')
     app.setFont(QFont('Segoe UI', 10))
+    if sys.argv[1:2] == ['--verify-update']:
+        valid = sys.argv[2:] == [VERSION] and not QIcon(str(base_path() / 'icone.ico')).isNull()
+        sys.exit(0 if valid else 1)
+    if getattr(sys, 'frozen', False) and sys.platform == 'win32':
+        installed = newer_install(update_root())
+        if installed:
+            subprocess.Popen([str(installed), *sys.argv[1:]], cwd=installed.parent)
+            return
     if '--enable-startup' in sys.argv:
         sys.exit(0 if sys.platform == 'win32' and set_startup(True) else 1)
     icon = QIcon(str(base_path() / 'icone.ico'))
     app.setWindowIcon(icon)
     desktop = Desktop(app, YouTubeDownloader, icon)
     if desktop.start('--background' in sys.argv):
-        sys.exit(app.exec_())
+        code = app.exec_()
+        if desktop.restart:
+            desktop.server.close()
+            desktop.lock.unlock()
+            subprocess.Popen(desktop.restart, cwd=Path(desktop.restart[0]).parent)
+        sys.exit(code)
 
 
 if __name__ == '__main__':

@@ -21,10 +21,26 @@ FFmpeg e FFprobe são necessários e já estão neste repositório. São procura
 3. Clique em “Baixar vídeo” ou “Baixar MP3”. Enter no campo do link também inicia o download.
 4. Use “Abrir pasta” ao terminar. A pasta de um download concluído fica salva nas preferências.
 
-No Windows, use **Ctrl+Alt+K** para abrir a janela enquanto o aplicativo está
-na bandeja. O botão × recolhe a janela e deixa os downloads em andamento.
-Clique com o botão direito no ícone da bandeja para escolher **Iniciar com o
-Windows** ou **Sair**. A inicialização automática abre somente o ícone.
+No Windows, **Alt+O** abre a janela e preenche o campo com o link HTTP ou HTTPS
+copiado. O download começa quando você o solicita. Com a janela ativa, Alt+O,
+Esc ou × recolhem o painel para a bandeja. Downloads em andamento continuam.
+O menu da bandeja mostra o atalho ativo e permite escolher Alt+K ou Ctrl+Alt+K.
+Se o registro global falhar, o aplicativo tenta a próxima combinação disponível.
+Use **Iniciar com o Windows** para alterar a inicialização em segundo plano.
+
+## Atualizações
+
+A partir da versão 1.4.0, o executável verifica as releases estáveis do GitHub
+ao iniciar e a cada 12 horas. Ele baixa o pacote em segundo plano, confere o
+SHA-256 e testa o novo executável antes de ativá-lo. A troca aguarda a janela
+ser recolhida e a operação em andamento terminar. Para verificar manualmente,
+use **Verificar atualizações…** na bandeja.
+
+Para distribuir uma atualização, aumente `VERSION` em `updates.py` e publique
+uma release estável mais recente com tag `vX.Y.Z`. Anexe o ZIP
+`DePocosDownloader-vX.Y.Z-windows-x64.zip` com a pasta `DePocosDownloader`
+contendo o executável e `_internal`. Quem usa 1.3.0 ou anterior precisa
+instalar uma versão com o atualizador uma vez.
 
 Aceita links diretos de mídia e páginas de vídeo ou áudio em plataformas como
 YouTube, Vimeo, Dailymotion, TikTok, Instagram, Reddit e SoundCloud, conforme
@@ -42,7 +58,7 @@ Cancelar é cooperativo: aguarda a próxima resposta de rede ou o fim de um subp
 .venv\Scripts\python -m pip install --upgrade "yt-dlp[default,curl-cffi]"
 ```
 
-Ou execute `atualizar.bat`. Para uma cópia compilada, gere um novo pacote depois da atualização. Não há atualização automática do executável. Erros de login, região, remoção ou bloqueio da plataforma ainda podem ocorrer. Consulte “Diagnóstico” no painel de atividade. O aplicativo não importa cookies do navegador.
+Ou execute `atualizar.bat` no ambiente de desenvolvimento. Para distribuir a nova versão do motor, gere o pacote e publique a release. Em caso de erro de login, região ou bloqueio da plataforma, consulte “Diagnóstico” no painel de atividade.
 
 ## Gerar executável
 
