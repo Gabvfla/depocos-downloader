@@ -426,7 +426,8 @@ class YouTubeDownloader(QMainWindow):
         self.setWindowTitle('DePoços Downloader')
         icon = QIcon(str(base_path() / 'icone.ico'))
         self.setWindowIcon(icon)
-        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        panel_type = Qt.Tool if self.stay_in_tray else Qt.Window
+        self.setWindowFlags(panel_type | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(STYLE)
         self.window_motion = QVariantAnimation(self)
@@ -453,7 +454,7 @@ class YouTubeDownloader(QMainWindow):
         bar.addWidget(mark)
         bar.addWidget(title, 1)
         for text, name, role, action in (
-            ('−', 'Minimizar', 'chrome', self.showMinimized),
+            ('−', 'Minimizar', 'chrome', self.close if self.stay_in_tray else self.showMinimized),
             ('×', 'Recolher para a bandeja' if self.stay_in_tray else 'Fechar',
              'close', self.request_close),
         ):
