@@ -30,11 +30,10 @@ Use **Iniciar com o Windows** para alterar a inicialização em segundo plano.
 
 ## Atualizações
 
-A partir da versão 1.4.0, o executável verifica as releases estáveis do GitHub
-ao iniciar e a cada 12 horas. Ele baixa o pacote em segundo plano, confere o
-SHA-256 e testa o novo executável antes de ativá-lo. A troca aguarda a janela
-ser recolhida e a operação em andamento terminar. Para verificar manualmente,
-use **Verificar atualizações…** na bandeja.
+A partir da versão 1.4.1, o aplicativo só consulta o GitHub quando você clica
+com o botão direito no ícone da bandeja e escolhe **Verificar atualizações…**.
+Se houver uma versão nova, ele baixa o pacote, confere o SHA-256 e testa o
+executável. A troca aguarda o fim do download em andamento e a janela ser recolhida.
 
 Para distribuir uma atualização, aumente `VERSION` em `updates.py` e publique
 uma release estável mais recente com tag `vX.Y.Z`. Anexe o ZIP

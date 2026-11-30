@@ -101,7 +101,6 @@ class Desktop(QObject):
         self.ready_update = None
         self.restart = None
         self.checking = False
-        self.manual_check = False
         self.update_result.connect(self.update_finished, Qt.QueuedConnection)
 
     def start(self, background):
@@ -124,13 +123,8 @@ class Desktop(QObject):
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.create_tray()
             self.app.setQuitOnLastWindowClosed(False)
-            if getattr(sys, 'frozen', False):
-                if not self.settings.contains('startupConfigured'):
-                    self.toggle_startup(True)
-                self.update_timer = QTimer(self)
-                self.update_timer.timeout.connect(self.check_updates)
-                self.update_timer.start(12 * 60 * 60 * 1000)
-                QTimer.singleShot(5000, self.check_updates)
+            if getattr(sys, 'frozen', False) and not self.settings.contains('startupConfigured'):
+                self.toggle_startup(True)
         if not background or self.tray is None:
             self.open_window()
         return True
@@ -240,12 +234,8 @@ class Desktop(QObject):
                 self.tray.showMessage(APP_NAME, 'A atualização aguarda o fim da operação.')
             else:
                 self.restart_updated()
-        else:
-            self.manual_check = True
-            self.check_updates()
-
-    def check_updates(self):
-        if self.checking or self.ready_update:
+            return
+        if self.checking:
             return
         self.checking = True
         self.update_action.setText('Verificando atualizações…')
@@ -264,9 +254,8 @@ class Desktop(QObject):
         if path:
             self.tray.showMessage(APP_NAME, 'Atualização pronta. Ela será aplicada ao recolher a janela.')
             self.restart_when_idle()
-        elif self.manual_check:
+        else:
             self.tray.showMessage(APP_NAME, error or f'A versão {VERSION} está atualizada.')
-        self.manual_check = False
 
     def restart_when_idle(self):
         if self.window and (self.window.worker or self.window.isVisible()):
