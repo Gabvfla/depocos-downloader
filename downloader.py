@@ -80,6 +80,7 @@ class Worker(QThread):
     def __init__(self, url, folder=None, height=None, audio=False, parent=None):
         super().__init__(parent)
         self.url, self.folder, self.height, self.audio = url, folder, height, audio
+        self.final_path = None
         self.cancel_event = Event()
 
     def cancel(self):
@@ -108,6 +109,9 @@ class Worker(QThread):
         self.progress.emit(-1)
         self.status.emit('Convertendo áudio…' if self.audio else 'Finalizando vídeo…')
 
+    def remember_file(self, filename):
+        self.final_path = Path(filename).resolve()
+
     def run(self):
         try:
             self.check_cancel()
@@ -116,6 +120,8 @@ class Worker(QThread):
             url = validate_url(self.url)
             options = download_options(self.folder, self.height, self.audio) if self.folder else common_options()
             options.update(progress_hooks=[self.hook], postprocessor_hooks=[self.post_hook], logger=self)
+            if self.folder:
+                options['post_hooks'] = [self.remember_file]
             self.status.emit('Buscando informações…')
             with YoutubeDL(options) as ydl:
                 info = ydl.extract_info(url, download=False, process=False)

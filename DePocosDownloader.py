@@ -6,11 +6,11 @@ from math import cos, exp, sin, sqrt
 from pathlib import Path
 
 from PyQt5.QtCore import (
-    QEasingCurve, QEvent, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
+    QEasingCurve, QEvent, QMimeData, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
     Qt, QTimer, QUrl,
     QVariantAnimation, pyqtSignal,
 )
-from PyQt5.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPen
+from PyQt5.QtGui import QColor, QCursor, QDesktopServices, QDrag, QFont, QIcon, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QGraphicsOpacityEffect,
     QHBoxLayout, QLabel, QLineEdit, QListView, QMainWindow, QPlainTextEdit,
@@ -76,6 +76,13 @@ QPushButton#link:focus, QPushButton#chrome:focus, QPushButton#close:focus {
 QPushButton#link:disabled { color: #a294af; }
 QPushButton#close:hover { background: #5e2e47; color: #fff; }
 QPushButton#chrome, QPushButton#close { font-size: 19px; padding: 0; }
+QPushButton#downloads { background: #211927; border-color: #584466; border-radius: 9px; padding: 0; }
+QPushButton#downloads:hover { background: #392941; }
+QPushButton#downloads:checked { background: #463351; border-color: #936cac; }
+QPushButton#downloads:focus { border-color: #d9b5ff; }
+QPushButton#downloadItem { text-align: left; background: transparent; border-color: transparent; padding: 9px; }
+QPushButton#downloadItem:hover { background: #392e43; }
+QPushButton#downloadItem:focus { border-color: #d9b5ff; }
 QPushButton#primary {
     background: #d8b3ff; border: 1px solid #e4caff; color: #251437;
     font-size: 15px; font-weight: 700;
@@ -127,6 +134,20 @@ def spring_easing():
     curve = QEasingCurve()
     curve.setCustomType(spring_progress)
     return curve
+
+
+def downloads_icon():
+    pixmap = QPixmap(40, 40)
+    pixmap.setDevicePixelRatio(2)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(QPen(QColor('#dec1f5'), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    painter.drawLine(10, 3, 10, 12)
+    painter.drawPolyline(QPoint(6, 8), QPoint(10, 12), QPoint(14, 8))
+    painter.drawPolyline(QPoint(3, 13), QPoint(3, 16), QPoint(17, 16), QPoint(17, 13))
+    painter.end()
+    return QIcon(pixmap)
 
 
 class PressButton(QPushButton):
@@ -412,6 +433,47 @@ class Disclosure(QWidget):
         super().resizeEvent(event)
 
 
+class DownloadFileButton(QPushButton):
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self.press_pos = None
+        self.setText(self.fontMetrics().elidedText(path.name, Qt.ElideMiddle, 235).replace('&', '&&'))
+        self.setToolTip(f'Clique para abrir ou arraste para anexar.\n{path}')
+        self.setAccessibleName(f'Abrir {path.name}')
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.press_pos = event.pos()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (self.press_pos is None or not event.buttons() & Qt.LeftButton
+                or (event.pos() - self.press_pos).manhattanLength() < QApplication.startDragDistance()):
+            super().mouseMoveEvent(event)
+            return
+        self.press_pos = None
+        self.setDown(False)
+        if self.path.is_file():
+            drag = QDrag(self)
+            mime = QMimeData()
+            mime.setUrls([QUrl.fromLocalFile(str(self.path))])
+            drag.setMimeData(mime)
+            drag.setPixmap(self.grab())
+            drag.exec_(Qt.CopyAction)
+            drag.deleteLater()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            if self.press_pos is None:
+                self.setDown(False)
+                event.accept()
+                return
+            self.press_pos = None
+        super().mouseReleaseEvent(event)
+
+
 class YouTubeDownloader(QMainWindow):
     def __init__(self, stay_in_tray=False):
         super().__init__()
@@ -453,6 +515,16 @@ class YouTubeDownloader(QMainWindow):
         title.setObjectName('brand')
         bar.addWidget(mark)
         bar.addWidget(title, 1)
+        self.downloads_btn = PressButton('')
+        self.downloads_btn.setObjectName('downloads')
+        self.downloads_btn.setCursor(Qt.PointingHandCursor)
+        self.downloads_btn.setIcon(downloads_icon())
+        self.downloads_btn.setIconSize(QSize(20, 20))
+        self.downloads_btn.setFixedSize(34, 34)
+        self.downloads_btn.setToolTip('Downloads')
+        self.downloads_btn.setAccessibleName('Downloads')
+        self.downloads_btn.setCheckable(True)
+        bar.addWidget(self.downloads_btn)
         for text, name, role, action in (
             ('−', 'Minimizar', 'chrome', self.close if self.stay_in_tray else self.showMinimized),
             ('×', 'Recolher para a bandeja' if self.stay_in_tray else 'Fechar',
@@ -465,7 +537,7 @@ class YouTubeDownloader(QMainWindow):
             bar.addWidget(control)
         frame.addWidget(header)
 
-        scroll = QScrollArea()
+        self.scroll = scroll = QScrollArea()
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.viewport().setObjectName('viewport')
         scroll.setWidgetResizable(True)
@@ -477,6 +549,11 @@ class YouTubeDownloader(QMainWindow):
         self.form = QVBoxLayout(self.body)
         self.form.setContentsMargins(20, 0, 20, 19)
         self.form.setSpacing(10)
+        history, self.history_layout = self.surface()
+        self.history = self.add_disclosure(history)
+        self.downloads_btn.toggled.connect(self.history.reveal)
+        self.recent_files = self.settings.value('recentFiles', [], type=list)
+        self.refresh_history()
         self.build_form()
         self.body.installEventFilter(self)
         bounds = self.available_screen()
@@ -550,6 +627,45 @@ class YouTubeDownloader(QMainWindow):
         self.form.addWidget(panel)
         return panel
 
+    def refresh_history(self):
+        while self.history_layout.count():
+            widget = self.history_layout.takeAt(0).widget()
+            widget.hide()
+            widget.deleteLater()
+        if not self.recent_files:
+            self.history_layout.addWidget(QLabel('Nenhum download concluído.'))
+        for filename in self.recent_files:
+            path = Path(filename)
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            open_file = DownloadFileButton(path)
+            open_file.setObjectName('downloadItem')
+            open_file.setIcon(self.style().standardIcon(QStyle.SP_MediaPlay))
+            open_file.clicked.connect(lambda checked, p=path: self.open_download(p))
+            layout.addWidget(open_file, 1)
+            folder = QPushButton()
+            folder.setIcon(self.style().standardIcon(QStyle.SP_DirOpenIcon))
+            folder.setToolTip('Mostrar na pasta')
+            folder.setAccessibleName(f'Mostrar {path.name} na pasta')
+            folder.clicked.connect(lambda checked, p=path: self.open_download(p, True))
+            layout.addWidget(folder)
+            self.history_layout.addWidget(row)
+
+    def open_download(self, path, reveal=False):
+        if reveal and sys.platform == 'win32' and path.is_file():
+            try:
+                subprocess.Popen(['explorer.exe', '/select,', str(path)])
+                return
+            except OSError:
+                pass
+        if reveal:
+            self.open_folder(str(path.parent))
+        elif not path.is_file():
+            self.show_error('Arquivo não encontrado. Ele pode ter sido movido ou excluído.')
+        elif not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            self.show_error('Não foi possível abrir o arquivo.')
+
     def make_options(self):
         panel, layout = self.surface()
         self.quality = QualitySelector(self.animated)
@@ -579,6 +695,13 @@ class YouTubeDownloader(QMainWindow):
         row.addWidget(self.folder_btn)
         row.addWidget(self.open_btn)
         layout.addLayout(row)
+        shortcut_row = QHBoxLayout()
+        shortcut_row.addWidget(QLabel('Atalho global'), 1)
+        self.shortcut_btn = PressButton('Alt+O')
+        self.shortcut_btn.setAccessibleName('Configurar atalho global')
+        self.shortcut_btn.setToolTip('Alterar atalho para abrir o aplicativo')
+        shortcut_row.addWidget(self.shortcut_btn)
+        layout.addLayout(shortcut_row)
         self.update_destination()
         return self.add_disclosure(panel)
 
@@ -851,6 +974,14 @@ class YouTubeDownloader(QMainWindow):
         if success:
             self.set_status('Download concluído' if downloaded else '', 'success')
             if downloaded:
+                path = self.worker.final_path
+                if path and path.is_file():
+                    filename = str(path)
+                    self.recent_files = [filename] + [p for p in self.recent_files if p != filename][:4]
+                    self.settings.setValue('recentFiles', self.recent_files)
+                    self.refresh_history()
+                    self.downloads_btn.setChecked(True)
+                    self.scroll.verticalScrollBar().setValue(0)
                 self.result_folder = self.worker.folder
                 self.settings.setValue('folder', self.worker.folder)
         else:

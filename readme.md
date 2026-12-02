@@ -19,13 +19,12 @@ FFmpeg e FFprobe são necessários e já estão neste repositório. São procura
 1. Cole o link completo de um vídeo. “Ver detalhes” consulta título, autor e duração sem baixar.
 2. Escolha “Vídeo” ou “Áudio MP3”. Em “Opções”, você pode trocar a pasta e ajustar a qualidade máxima do vídeo.
 3. Clique em “Baixar vídeo” ou “Baixar MP3”. Enter no campo do link também inicia o download.
-4. Use “Abrir pasta” ao terminar. A pasta de um download concluído fica salva nas preferências.
+4. Ao terminar, o painel de downloads mostra o arquivo. Clique no nome para abrir, arraste para anexar ou clique na pasta para selecioná-lo no Explorador. O botão de seta no topo reabre a lista dos cinco downloads recentes.
 
-No Windows, **Alt+O** abre a janela e preenche o campo com o link HTTP ou HTTPS
-copiado. O download começa quando você o solicita. Com a janela ativa, Alt+O,
-Esc ou × recolhem o painel para a bandeja. Downloads em andamento continuam.
-O menu da bandeja mostra o atalho ativo e permite escolher Alt+K ou Ctrl+Alt+K.
-Se o registro global falhar, o aplicativo tenta a próxima combinação disponível.
+No Windows, **Alt+O** traz o downloader para a frente. Se houver um link copiado,
+ele aparece no campo de download. Em **Opções → Atalho global**, você pode escolher
+outra combinação para abrir o aplicativo. O mesmo ajuste está no menu da bandeja.
+O aplicativo precisa estar em execução. Esc ou × recolhem a janela para a bandeja.
 Use **Iniciar com o Windows** para alterar a inicialização em segundo plano.
 
 ## Atualizações

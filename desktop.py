@@ -9,16 +9,56 @@ from threading import Event, Thread
 from time import sleep
 
 from PyQt5.QtCore import QObject, QLockFile, QSettings, QStandardPaths, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QKeySequence
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
-from PyQt5.QtWidgets import QActionGroup, QApplication, QMenu, QSystemTrayIcon
+from PyQt5.QtWidgets import (
+    QApplication, QDialog, QDialogButtonBox, QFormLayout, QKeySequenceEdit,
+    QLabel, QMenu, QPushButton, QSystemTrayIcon,
+)
 from downloader import validate_url
 from updates import VERSION, install_latest, update_root
 
 
 SHORTCUT = 'Alt+O'
-SHORTCUTS = {SHORTCUT: (1, 'O'), 'Alt+K': (1, 'K'), 'Ctrl+Alt+K': (3, 'K')}
+SPECIAL_KEYS = {
+    Qt.Key_Space: 0x20, Qt.Key_Tab: 0x09, Qt.Key_Return: 0x0D, Qt.Key_Escape: 0x1B,
+    Qt.Key_Left: 0x25, Qt.Key_Up: 0x26, Qt.Key_Right: 0x27, Qt.Key_Down: 0x28,
+    Qt.Key_Insert: 0x2D, Qt.Key_Delete: 0x2E, Qt.Key_Home: 0x24, Qt.Key_End: 0x23,
+    Qt.Key_PageUp: 0x21, Qt.Key_PageDown: 0x22, Qt.Key_Backspace: 0x08,
+}
 RUN_KEY = r'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run'
 APP_NAME = 'DePocosDownloader'
+
+
+def windows_shortcut(name):
+    sequence = QKeySequence.fromString(name, QKeySequence.PortableText)
+    if sequence.count() != 1:
+        raise ValueError('Pressione uma única combinação de teclas.')
+    chord = sequence[0]
+    key = chord & ~int(Qt.KeyboardModifierMask)
+    modifiers = sum(flag for qt, flag in ((Qt.AltModifier, 1), (Qt.ControlModifier, 2),
+                    (Qt.ShiftModifier, 4), (Qt.MetaModifier, 8)) if chord & qt)
+    if chord & Qt.KeypadModifier:
+        if Qt.Key_0 <= key <= Qt.Key_9:
+            return modifiers, 0x60 + key - Qt.Key_0
+        raise ValueError('Escolha outra tecla do teclado numérico.')
+    if Qt.Key_F1 <= key <= Qt.Key_F24:
+        return modifiers, 0x70 + key - Qt.Key_F1
+    if not modifiers:
+        raise ValueError('Combine a tecla com Ctrl, Alt, Shift ou Windows.')
+    if key in SPECIAL_KEYS:
+        return modifiers, SPECIAL_KEYS[key]
+    if Qt.Key_A <= key <= Qt.Key_Z or Qt.Key_0 <= key <= Qt.Key_9:
+        return modifiers, key
+    if 0 < key < 0xffff and sys.platform == 'win32':
+        code = ctypes.windll.user32.VkKeyScanW(key) & 0xffff
+        if code != 0xffff:
+            shift_state = code >> 8
+            for mask, flag in ((1, 4), (2, 2), (4, 1)):
+                if shift_state & mask:
+                    modifiers |= flag
+            return modifiers, code & 0xff
+    raise ValueError('Essa tecla não está disponível para atalhos globais.')
 
 
 class GlobalShortcut(QObject):
@@ -29,6 +69,7 @@ class GlobalShortcut(QObject):
         self.activated.connect(callback, Qt.QueuedConnection)
         self.registered = False
         self.name = name
+        self.modifiers, self.key = windows_shortcut(name)
         self.thread = None
         if sys.platform == 'win32' and QApplication.platformName() == 'windows':
             self.user32 = ctypes.windll.user32
@@ -42,8 +83,7 @@ class GlobalShortcut(QObject):
         message = wintypes.MSG()
         try:
             self.user32.PeekMessageW(ctypes.byref(message), None, 0, 0, 0)
-            modifiers, key = SHORTCUTS[self.name]
-            self.registered = bool(self.user32.RegisterHotKey(None, 1, 0x4000 | modifiers, ord(key)))
+            self.registered = bool(self.user32.RegisterHotKey(None, 1, 0x4000 | self.modifiers, self.key))
         finally:
             self.ready.set()
         if not self.registered:
@@ -113,11 +153,11 @@ class Desktop(QObject):
             raise RuntimeError('Não foi possível iniciar o canal local do aplicativo.')
         self.server.newConnection.connect(self.accept_connection)
         preferred = self.settings.value('hotkey', SHORTCUT)
-        for name in dict.fromkeys([preferred, *SHORTCUTS]):
-            if name in SHORTCUTS:
-                self.shortcut = GlobalShortcut(self.hotkey_pressed, name)
-                if self.shortcut.registered:
-                    break
+        try:
+            self.shortcut = GlobalShortcut(self.hotkey_pressed, preferred)
+        except ValueError:
+            self.shortcut = GlobalShortcut(self.hotkey_pressed)
+        self.editing_shortcut = False
         self.app.aboutToQuit.connect(lambda: self.shortcut.unregister())
 
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -164,14 +204,7 @@ class Desktop(QObject):
         self.refresh_tooltip()
         self.menu = QMenu()
         self.menu.addAction('Abrir DePoços Downloader', self.open_window)
-        shortcuts = self.menu.addMenu('Atalho global')
-        self.shortcuts_group = QActionGroup(shortcuts)
-        for name in SHORTCUTS:
-            action = shortcuts.addAction(name)
-            self.shortcuts_group.addAction(action)
-            action.setCheckable(True)
-            action.setChecked(self.shortcut.registered and self.shortcut.name == name)
-            action.triggered.connect(lambda checked, key=name: self.choose_shortcut(key))
+        self.menu.addAction('Configurar atalho…', self.configure_shortcut)
         if sys.platform == 'win32':
             self.startup = self.menu.addAction('Iniciar com o Windows')
             self.startup.setCheckable(True)
@@ -198,26 +231,67 @@ class Desktop(QObject):
         hint = self.shortcut.name if self.shortcut.registered else 'Atalho indisponível'
         self.tray.setToolTip(f'DePoços Downloader · {hint}')
 
-    def choose_shortcut(self, name):
-        if self.shortcut.registered and self.shortcut.name == name:
-            return
-        candidate = GlobalShortcut(self.hotkey_pressed, name)
-        if candidate.registered:
-            self.shortcut.unregister()
-            self.shortcut = candidate
+    def configure_shortcut(self):
+        self.open_window()
+        dialog = QDialog(self.window)
+        dialog.setWindowTitle('Atalho global')
+        dialog.setStyleSheet('QDialog { background: #282132; }')
+        layout = QFormLayout(dialog)
+        editor = QKeySequenceEdit(QKeySequence(self.shortcut.name))
+        layout.addRow('Pressione o atalho', editor)
+        reset = QPushButton('Usar Alt+O')
+        reset.clicked.connect(lambda: editor.setKeySequence(QKeySequence(SHORTCUT)))
+        layout.addRow('', reset)
+        message = QLabel('' if self.shortcut.registered else 'Atalho indisponível. Escolha outra combinação.')
+        layout.addRow(message)
+        buttons = QDialogButtonBox()
+        buttons.addButton('Salvar', QDialogButtonBox.AcceptRole)
+        buttons.addButton('Cancelar', QDialogButtonBox.RejectRole)
+        layout.addRow(buttons)
+
+        def save():
+            name = editor.keySequence().toString(QKeySequence.PortableText)
+            if not self.shortcut.registered or name != self.shortcut.name:
+                try:
+                    candidate = GlobalShortcut(self.hotkey_pressed, name)
+                except ValueError as exc:
+                    message.setText(str(exc))
+                    return
+                if not candidate.registered:
+                    message.setText('Combinação indisponível no Windows. Tente outra.')
+                    return
+                self.shortcut.unregister()
+                self.shortcut = candidate
             self.settings.setValue('hotkey', name)
-        else:
-            self.tray.showMessage(APP_NAME, f'{name} já está em uso.')
-        for action in self.shortcuts_group.actions():
-            action.setChecked(self.shortcut.registered and action.text() == self.shortcut.name)
-        self.refresh_tooltip()
+            self.update_shortcut_label()
+            dialog.accept()
+
+        buttons.accepted.connect(save)
+        buttons.rejected.connect(dialog.reject)
+        self.editing_shortcut = True
+        try:
+            editor.setFocus()
+            dialog.exec_()
+        finally:
+            self.editing_shortcut = False
+            dialog.deleteLater()
+
+    def update_shortcut_label(self):
+        if self.tray:
+            self.refresh_tooltip()
+        if self.window:
+            label = self.shortcut.name
+            if not self.shortcut.registered:
+                label += ' · indisponível'
+            self.window.shortcut_btn.setText(label)
 
     def hotkey_pressed(self):
-        if self.window and self.window.isActiveWindow() and self.window.isVisible() and self.tray:
-            self.window.close()
+        if self.editing_shortcut:
             return
         self.open_window()
         if self.window.worker is None:
+            self.window.downloads_btn.setChecked(False)
+            self.window.url_input.setFocus()
             text = QApplication.clipboard().text().strip()
             try:
                 if any(char.isspace() for char in text):
@@ -226,7 +300,6 @@ class Desktop(QObject):
             except ValueError:
                 return
             self.window.url_input.setText(link)
-            self.window.url_input.setFocus()
 
     def manual_update(self):
         if self.ready_update:
@@ -277,6 +350,8 @@ class Desktop(QObject):
     def open_window(self):
         if self.window is None:
             self.window = self.create_window(self.tray is not None)
+            self.window.shortcut_btn.clicked.connect(self.configure_shortcut)
+            self.update_shortcut_label()
         if self.window.isMinimized():
             self.window.showNormal()
         else:
