@@ -6,7 +6,7 @@ from math import cos, exp, sin, sqrt
 from pathlib import Path
 
 from PyQt5.QtCore import (
-    QEasingCurve, QEvent, QMimeData, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
+    QEasingCurve, QEvent, QFileSystemWatcher, QMimeData, QPoint, QPointF, QRectF, QSettings, QSize, QStandardPaths,
     Qt, QTimer, QUrl,
     QVariantAnimation, pyqtSignal,
 )
@@ -551,9 +551,11 @@ class YouTubeDownloader(QMainWindow):
         self.form.setSpacing(10)
         history, self.history_layout = self.surface()
         self.history = self.add_disclosure(history)
-        self.downloads_btn.toggled.connect(self.history.reveal)
-        self.recent_files = self.settings.value('recentFiles', [], type=list)
-        self.refresh_history()
+        self.history_watcher = QFileSystemWatcher(self)
+        self.history_watcher.fileChanged.connect(lambda _: self.refresh_history())
+        self.downloads_btn.toggled.connect(self.toggle_history)
+        self.recent_files = []
+        self.refresh_history(self.settings.value('recentFiles', [], type=list))
         self.build_form()
         self.body.installEventFilter(self)
         bounds = self.available_screen()
@@ -627,7 +629,26 @@ class YouTubeDownloader(QMainWindow):
         self.form.addWidget(panel)
         return panel
 
-    def refresh_history(self):
+    def toggle_history(self, opened):
+        if opened:
+            self.refresh_history()
+        self.history.reveal(opened)
+
+    def refresh_history(self, candidates=None):
+        candidates = self.recent_files if candidates is None else candidates
+        existing = [p for p in dict.fromkeys(candidates) if isinstance(p, str) and Path(p).is_file()][:3]
+        watched = set(self.history_watcher.files())
+        removed = watched.difference(existing)
+        added = set(existing).difference(watched)
+        if removed:
+            self.history_watcher.removePaths(list(removed))
+        if added:
+            self.history_watcher.addPaths(list(added))
+        if existing != candidates or existing != self.recent_files:
+            self.settings.setValue('recentFiles', existing)
+        if existing == self.recent_files and self.history_layout.count():
+            return
+        self.recent_files = existing
         while self.history_layout.count():
             widget = self.history_layout.takeAt(0).widget()
             widget.hide()
@@ -977,9 +998,7 @@ class YouTubeDownloader(QMainWindow):
                 path = self.worker.final_path
                 if path and path.is_file():
                     filename = str(path)
-                    self.recent_files = [filename] + [p for p in self.recent_files if p != filename][:4]
-                    self.settings.setValue('recentFiles', self.recent_files)
-                    self.refresh_history()
+                    self.refresh_history([filename, *self.recent_files])
                     self.downloads_btn.setChecked(True)
                     self.scroll.verticalScrollBar().setValue(0)
                 self.result_folder = self.worker.folder

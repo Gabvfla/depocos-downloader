@@ -19,7 +19,7 @@ FFmpeg e FFprobe são necessários e já estão neste repositório. São procura
 1. Cole o link completo de um vídeo. “Ver detalhes” consulta título, autor e duração sem baixar.
 2. Escolha “Vídeo” ou “Áudio MP3”. Em “Opções”, você pode trocar a pasta e ajustar a qualidade máxima do vídeo.
 3. Clique em “Baixar vídeo” ou “Baixar MP3”. Enter no campo do link também inicia o download.
-4. Ao terminar, o painel de downloads mostra o arquivo. Clique no nome para abrir, arraste para anexar ou clique na pasta para selecioná-lo no Explorador. O botão de seta no topo reabre a lista dos cinco downloads recentes.
+4. Ao terminar, o painel de downloads mostra o arquivo. Clique no nome para abrir, arraste para anexar ou clique na pasta para selecioná-lo no Explorador. O botão de seta no topo reabre a lista dos três downloads recentes. Arquivos removidos ou movidos desaparecem do painel.
 
 No Windows, **Alt+O** traz o downloader para a frente. Se houver um link copiado,
 ele aparece no campo de download. Em **Opções → Atalho global**, você pode escolher

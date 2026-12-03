@@ -3,7 +3,7 @@ import sys
 import threading
 from unittest.mock import patch
 
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import QSettings, QTimer
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
@@ -101,4 +101,27 @@ def test_tray_close_keeps_worker_running():
         window.show()
         assert window.media_title.text() == 'Test'
     window.stay_in_tray = False
+    window.close()
+
+
+def test_recent_downloads_prune_missing_and_track_removals(tmp_path):
+    settings = QSettings(str(tmp_path / 'history.ini'), QSettings.IniFormat)
+    paths = [tmp_path / f'video-{i}.mp4' for i in range(5)]
+    for path in paths[1:]:
+        path.touch()
+    settings.setValue('recentFiles', [str(path) for path in paths])
+    with patch('DePocosDownloader.QSettings', return_value=settings):
+        window = YouTubeDownloader()
+    window.show()
+    window.downloads_btn.click()
+    assert window.recent_files == [str(path) for path in paths[1:4]]
+    paths[2].unlink()
+    for _ in range(100):
+        QTest.qWait(20)
+        if str(paths[2]) not in window.recent_files:
+            break
+    remaining = [str(paths[1]), str(paths[3])]
+    assert window.recent_files == remaining
+    assert window.history_layout.count() == 2
+    assert settings.value('recentFiles', type=list) == remaining
     window.close()
