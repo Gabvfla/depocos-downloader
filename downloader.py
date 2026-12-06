@@ -116,6 +116,7 @@ class Worker(QThread):
         try:
             self.check_cancel()
             from yt_dlp import YoutubeDL
+            from pinterest_media import prepare_pin
 
             url = validate_url(self.url)
             options = download_options(self.folder, self.height, self.audio) if self.folder else common_options()
@@ -124,15 +125,18 @@ class Worker(QThread):
                 options['post_hooks'] = [self.remember_file]
             self.status.emit('Buscando informações…')
             with YoutubeDL(options) as ydl:
+                url = prepare_pin(ydl, url)
                 info = ydl.extract_info(url, download=False, process=False)
                 self.check_cancel()
                 if not info or info.get('_type') in ('playlist', 'multi_video'):
                     raise ValueError('Use o link de um vídeo individual. Playlists não são suportadas.')
+                if info.get('pin_image') and self.audio and self.folder:
+                    raise ValueError('Este Pin é uma imagem. Selecione “Vídeo / imagem” para baixá-lo.')
                 info = ydl.process_ie_result(info, download=self.folder is not None)
             self.check_cancel()
             if not info or info.get('_type') in ('playlist', 'multi_video'):
                 raise ValueError('Use o link de um vídeo individual. Playlists não são suportadas.')
-            metadata = {key: info.get(key) for key in ('title', 'uploader', 'duration')}
+            metadata = {key: info.get(key) for key in ('title', 'uploader', 'duration', 'pin_image')}
             host = urlsplit(info.get('webpage_url') or url).hostname
             metadata['source'] = host.removeprefix('www.') if host else None
             self.metadata.emit(metadata)

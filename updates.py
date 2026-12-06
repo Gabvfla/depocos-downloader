@@ -11,7 +11,7 @@ import tempfile
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-VERSION = '1.5.1'
+VERSION = '1.6.0'
 REPO = 'Gabvfla/depocos-downloader'
 API = f'https://api.github.com/repos/{REPO}/releases/latest'
 EXE = 'DePocosDownloader.exe'

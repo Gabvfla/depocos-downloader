@@ -16,9 +16,9 @@ FFmpeg e FFprobe são necessários e já estão neste repositório. São procura
 
 ## Usar
 
-1. Cole o link completo de um vídeo. “Ver detalhes” consulta título, autor e duração sem baixar.
-2. Escolha “Vídeo” ou “Áudio MP3”. Em “Opções”, você pode trocar a pasta e ajustar a qualidade máxima do vídeo.
-3. Clique em “Baixar vídeo” ou “Baixar MP3”. Enter no campo do link também inicia o download.
+1. Cole o link completo de um vídeo ou de um Pin público do Pinterest (incluindo links pin.it). Pins individuais de imagem são salvos no formato da imagem; pins de vídeo usam o fluxo de vídeo ou MP3. “Ver detalhes” consulta título, autor e duração sem baixar.
+2. Escolha “Vídeo / imagem” ou “Áudio MP3”. Em “Opções”, você pode trocar a pasta e ajustar a qualidade máxima do vídeo.
+3. Clique em “Baixar mídia” ou “Baixar MP3”. Enter no campo do link também inicia o download.
 4. Ao terminar, o painel de downloads mostra o arquivo. Clique no nome para abrir, arraste para anexar ou clique na pasta para selecioná-lo no Explorador. O botão de seta no topo reabre a lista dos três downloads recentes. Arquivos removidos ou movidos desaparecem do painel.
 
 No Windows, **Alt+O** traz o downloader para a frente. Se houver um link copiado,

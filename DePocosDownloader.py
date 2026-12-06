@@ -564,7 +564,7 @@ class YouTubeDownloader(QMainWindow):
 
     def build_form(self):
         link_header = QHBoxLayout()
-        label = QLabel('Link do vídeo')
+        label = QLabel('Link do vídeo ou Pin')
         label.setObjectName('section')
         link_header.addWidget(label, 1)
         self.preview_btn = button('Ver detalhes', self.preview, 'link')
@@ -574,8 +574,8 @@ class YouTubeDownloader(QMainWindow):
 
         link_row = QHBoxLayout()
         self.url_input = QLineEdit()
-        self.url_input.setAccessibleName('Link do vídeo')
-        self.url_input.setPlaceholderText('Cole um link do YouTube, TikTok, Vimeo…')
+        self.url_input.setAccessibleName('Link do vídeo ou Pin')
+        self.url_input.setPlaceholderText('Cole um link do YouTube, TikTok, Pinterest…')
         self.url_input.setClearButtonEnabled(True)
         self.url_input.setFixedHeight(42)
         self.url_input.textChanged.connect(self.reset_activity)
@@ -588,7 +588,7 @@ class YouTubeDownloader(QMainWindow):
         self.kind = FormatTabs(self.animated)
         self.kind.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.kind.setAccessibleName('Formato do download')
-        self.kind.addTab('Vídeo')
+        self.kind.addTab('Vídeo / imagem')
         self.kind.addTab('Áudio MP3')
         self.kind.setTabToolTip(1, 'MP3 a 192 kbps')
         self.form.addWidget(self.kind)
@@ -606,7 +606,7 @@ class YouTubeDownloader(QMainWindow):
         self.form.addLayout(options_row)
         self.options = self.make_options()
 
-        self.download_btn = button('Baixar vídeo', self.download, 'primary')
+        self.download_btn = button('Baixar mídia', self.download, 'primary')
         self.url_input.returnPressed.connect(self.download_btn.click)
         self.download_btn.setFixedHeight(44)
         self.form.addWidget(self.download_btn)
@@ -865,7 +865,7 @@ class YouTubeDownloader(QMainWindow):
         audio = self.kind.currentIndex() == 1
         self.quality_group.setVisible(not audio)
         self.quality.setEnabled(self.worker is None and not audio)
-        self.download_btn.setText('Baixar MP3' if audio else 'Baixar vídeo')
+        self.download_btn.setText('Baixar MP3' if audio else 'Baixar mídia')
 
     def choose_folder(self):
         path = QFileDialog.getExistingDirectory(self, 'Salvar downloads em', self.folder.text())
@@ -973,7 +973,9 @@ class YouTubeDownloader(QMainWindow):
     def on_metadata(self, data):
         self.set_line(self.media_title, data.get('title') or 'Sem título')
         duration = data.get('duration')
-        if duration is None:
+        if data.get('pin_image'):
+            time = 'Imagem'
+        elif duration is None:
             time = 'Duração não informada'
         else:
             minutes, seconds = divmod(int(duration), 60)

@@ -80,3 +80,30 @@ def test_precancelled_worker_never_starts_network():
     with patch('yt_dlp.YoutubeDL') as fake:
         worker.run()
         fake.assert_not_called()
+
+
+def test_image_pin_uses_original_and_keeps_video_pins_as_video():
+    from pinterest_media import PinterestIE
+    extractor = PinterestIE()
+    original = 'https://i.pinimg.com/originals/sample.png'
+    pin = {'id': '123', 'images': {
+        'small': {'url': 'https://i.pinimg.com/236x/sample.jpg', 'width': 236},
+        'orig': {'url': original, 'width': 1600},
+    }}
+    photo = extractor._extract_video(pin)
+    assert photo['pin_image'] and photo['url'] == original and photo['ext'] == 'png'
+    video = extractor._extract_video(dict(pin, is_video=True))
+    assert 'pin_image' not in video
+
+
+def test_image_pin_cannot_be_downloaded_as_mp3(tmp_path):
+    worker = Worker('https://www.pinterest.com/pin/123/', str(tmp_path), audio=True)
+    results = []
+    worker.result.connect(lambda *args: results.append(args))
+    with patch('yt_dlp.YoutubeDL') as fake:
+        service = fake.return_value.__enter__.return_value
+        service.extract_info.return_value = {'pin_image': True}
+        worker.run()
+        service.process_ie_result.assert_not_called()
+    assert not results[0][0] and 'imagem' in results[0][1]
+    assert worker.final_path is None
