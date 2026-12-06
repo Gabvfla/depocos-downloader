@@ -12,10 +12,11 @@ from PyQt5.QtCore import QObject, QLockFile, QSettings, QStandardPaths, Qt, QTim
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import (
-    QApplication, QDialog, QDialogButtonBox, QFormLayout, QKeySequenceEdit,
+    QApplication, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QKeySequenceEdit,
     QLabel, QMenu, QProgressBar, QPushButton, QSystemTrayIcon, QVBoxLayout,
 )
 from downloader import validate_url
+from theme import STYLE, button, motion_enabled
 from updates import VERSION, install_latest, update_root
 
 
@@ -306,30 +307,64 @@ class Desktop(QObject):
 
     def show_update_dialog(self):
         if self.update_dialog is None:
-            self.update_dialog = QDialog()
-            self.update_dialog.setWindowTitle('Atualizações · DePoços Downloader')
-            self.update_dialog.setWindowIcon(self.icon)
-            self.update_dialog.setMinimumWidth(360)
-            layout = QVBoxLayout(self.update_dialog)
+            dialog = self.update_dialog = QDialog()
+            dialog.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+            dialog.setAttribute(Qt.WA_TranslucentBackground)
+            dialog.setWindowTitle('Atualizações · DePoços Downloader')
+            dialog.setWindowIcon(self.icon)
+            dialog.setStyleSheet(STYLE)
+            dialog.setMinimumWidth(380)
+            outer = QVBoxLayout(dialog)
+            outer.setContentsMargins(0, 0, 0, 0)
+            shell = QFrame()
+            shell.setObjectName('shell')
+            outer.addWidget(shell)
+            layout = QVBoxLayout(shell)
+            layout.setContentsMargins(20, 16, 20, 16)
+            layout.setSpacing(12)
+
+            header = QHBoxLayout()
+            mark = QLabel()
+            mark.setPixmap(self.icon.pixmap(26, 26))
+            header.addWidget(mark)
+            title = QLabel('Atualizações')
+            title.setObjectName('brand')
+            title.mousePressEvent = self.drag_update_window
+            header.addWidget(title, 1)
+            layout.addLayout(header)
+
+            panel = QFrame()
+            panel.setObjectName('surface')
+            body = QVBoxLayout(panel)
+            body.setContentsMargins(14, 12, 14, 12)
             self.update_message = QLabel()
             self.update_message.setTextFormat(Qt.PlainText)
             self.update_message.setWordWrap(True)
-            layout.addWidget(self.update_message)
+            self.update_message.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            body.addWidget(self.update_message)
             self.update_bar = QProgressBar()
-            layout.addWidget(self.update_bar)
-            buttons = QDialogButtonBox()
-            self.update_command = buttons.addButton('Reiniciar agora', QDialogButtonBox.ActionRole)
-            self.update_command.clicked.connect(self.manual_update)
-            buttons.addButton('Fechar', QDialogButtonBox.RejectRole)
-            buttons.rejected.connect(self.update_dialog.hide)
-            layout.addWidget(buttons)
+            self.update_bar.setAccessibleName('Progresso da atualização')
+            self.update_bar.setTextVisible(False)
+            self.update_bar.setFixedHeight(6)
+            body.addWidget(self.update_bar)
+            layout.addWidget(panel)
+            actions = QHBoxLayout()
+            actions.addStretch()
+            actions.addWidget(button('Fechar', dialog.hide))
+            self.update_command = button('Reiniciar agora', self.manual_update, 'primary')
+            actions.addWidget(self.update_command)
+            layout.addLayout(actions)
         self.update_dialog.showNormal()
         self.update_dialog.raise_()
         self.update_dialog.activateWindow()
 
+    def drag_update_window(self, event):
+        if event.button() == Qt.LeftButton:
+            self.update_dialog.windowHandle().startSystemMove()
+
     def show_update_progress(self, text, percent):
-        self.update_message.setText(text)
-        self.update_bar.setRange(0, 100 if percent >= 0 else 0)
+        self.update_message.setText(f'{text} {percent}%' if percent >= 0 else text)
+        self.update_bar.setRange(0, 100 if percent >= 0 or not motion_enabled() else 0)
         if percent >= 0:
             self.update_bar.setValue(percent)
 
