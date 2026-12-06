@@ -125,3 +125,52 @@ def test_recent_downloads_prune_missing_and_track_removals(tmp_path):
     assert window.history_layout.count() == 2
     assert settings.value('recentFiles', type=list) == remaining
     window.close()
+
+
+def test_manual_update_displays_status_and_can_retry(tmp_path):
+    from PyQt5.QtGui import QIcon
+    from PyQt5.QtWidgets import QAction
+    from desktop import Desktop
+    from updates import VERSION
+
+    desktop = Desktop(APP, YouTubeDownloader, QIcon())
+    desktop.update_action = QAction('Verificar atualizações…')
+    desktop.update_action.triggered.connect(desktop.manual_update)
+    release = threading.Event()
+
+    def check(root, report):
+        report('Baixando atualização…', 45)
+        release.wait(2)
+        raise OSError('Conexão interrompida')
+
+    with patch('desktop.install_latest', side_effect=check) as install:
+        desktop.update_action.trigger()
+        assert desktop.update_dialog.isVisible()
+        assert 'Buscando' in desktop.update_message.text()
+        desktop.update_action.trigger()
+        for _ in range(100):
+            QTest.qWait(10)
+            if desktop.update_bar.value() == 45:
+                break
+        assert desktop.update_bar.value() == 45
+        release.set()
+        for _ in range(100):
+            QTest.qWait(10)
+            if not desktop.checking:
+                break
+        install.assert_called_once()
+    assert 'Conexão interrompida' in desktop.update_message.text()
+    assert desktop.update_command.text() == 'Tentar novamente'
+    with patch('desktop.install_latest', return_value=None):
+        desktop.update_command.click()
+        for _ in range(100):
+            QTest.qWait(10)
+            if not desktop.checking:
+                break
+    assert VERSION in desktop.update_message.text()
+    assert desktop.update_command.isHidden()
+    with patch.object(desktop, 'restart_when_idle'):
+        desktop.update_finished(tmp_path / '9.0.0' / 'app.exe', '')
+    assert '9.0.0' in desktop.update_message.text()
+    assert desktop.update_command.text() == 'Reiniciar agora'
+    desktop.update_dialog.close()

@@ -13,7 +13,7 @@ from PyQt5.QtGui import QKeySequence
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import (
     QApplication, QDialog, QDialogButtonBox, QFormLayout, QKeySequenceEdit,
-    QLabel, QMenu, QPushButton, QSystemTrayIcon,
+    QLabel, QMenu, QProgressBar, QPushButton, QSystemTrayIcon, QVBoxLayout,
 )
 from downloader import validate_url
 from updates import VERSION, install_latest, update_root
@@ -122,6 +122,7 @@ def set_startup(enabled):
 
 
 class Desktop(QObject):
+    update_progress = pyqtSignal(str, int)
     update_result = pyqtSignal(object, str)
 
     def __init__(self, app, create_window, icon):
@@ -141,6 +142,8 @@ class Desktop(QObject):
         self.ready_update = None
         self.restart = None
         self.checking = False
+        self.update_dialog = None
+        self.update_progress.connect(self.show_update_progress, Qt.QueuedConnection)
         self.update_result.connect(self.update_finished, Qt.QueuedConnection)
 
     def start(self, background):
@@ -301,20 +304,53 @@ class Desktop(QObject):
                 return
             self.window.url_input.setText(link)
 
+    def show_update_dialog(self):
+        if self.update_dialog is None:
+            self.update_dialog = QDialog()
+            self.update_dialog.setWindowTitle('Atualizações · DePoços Downloader')
+            self.update_dialog.setWindowIcon(self.icon)
+            self.update_dialog.setMinimumWidth(360)
+            layout = QVBoxLayout(self.update_dialog)
+            self.update_message = QLabel()
+            self.update_message.setTextFormat(Qt.PlainText)
+            self.update_message.setWordWrap(True)
+            layout.addWidget(self.update_message)
+            self.update_bar = QProgressBar()
+            layout.addWidget(self.update_bar)
+            buttons = QDialogButtonBox()
+            self.update_command = buttons.addButton('Reiniciar agora', QDialogButtonBox.ActionRole)
+            self.update_command.clicked.connect(self.manual_update)
+            buttons.addButton('Fechar', QDialogButtonBox.RejectRole)
+            buttons.rejected.connect(self.update_dialog.hide)
+            layout.addWidget(buttons)
+        self.update_dialog.showNormal()
+        self.update_dialog.raise_()
+        self.update_dialog.activateWindow()
+
+    def show_update_progress(self, text, percent):
+        self.update_message.setText(text)
+        self.update_bar.setRange(0, 100 if percent >= 0 else 0)
+        if percent >= 0:
+            self.update_bar.setValue(percent)
+
     def manual_update(self):
+        self.show_update_dialog()
         if self.ready_update:
             if self.window and self.window.worker:
-                self.tray.showMessage(APP_NAME, 'A atualização aguarda o fim da operação.')
+                self.update_message.setText('Conclua a operação em andamento e clique em Reiniciar agora.')
             else:
                 self.restart_updated()
             return
         if self.checking:
             return
         self.checking = True
+        self.update_command.hide()
+        self.update_bar.show()
+        self.show_update_progress(f'Buscando atualizações para a versão {VERSION}…', -1)
         self.update_action.setText('Verificando atualizações…')
         def check():
             try:
-                path = install_latest(update_root())
+                path = install_latest(update_root(), self.update_progress.emit)
                 self.update_result.emit(path, '')
             except Exception as exc:
                 self.update_result.emit(None, str(exc))
@@ -324,14 +360,21 @@ class Desktop(QObject):
         self.checking = False
         self.ready_update = path
         self.update_action.setText('Reiniciar para atualizar' if path else 'Verificar atualizações…')
+        self.update_bar.hide()
         if path:
-            self.tray.showMessage(APP_NAME, 'Atualização pronta. Ela será aplicada ao recolher a janela.')
+            self.update_message.setText(f'Versão {path.parent.name} pronta. Reinicie para aplicar a atualização.')
+            self.update_command.setText('Reiniciar agora')
+            self.update_command.show()
             self.restart_when_idle()
+        elif error:
+            self.update_message.setText(f'Não foi possível atualizar.\n{error}')
+            self.update_command.setText('Tentar novamente')
+            self.update_command.show()
         else:
-            self.tray.showMessage(APP_NAME, error or f'A versão {VERSION} está atualizada.')
+            self.update_message.setText(f'Você já está usando a versão mais recente ({VERSION}).')
 
     def restart_when_idle(self):
-        if self.window and (self.window.worker or self.window.isVisible()):
+        if self.update_dialog.isVisible() or (self.window and (self.window.worker or self.window.isVisible())):
             QTimer.singleShot(3000, self.restart_when_idle)
         else:
             self.restart_updated()
@@ -339,7 +382,7 @@ class Desktop(QObject):
     def restart_updated(self):
         if self.ready_update:
             self.restart = [str(self.ready_update)]
-            if not self.window or not self.window.isVisible():
+            if not self.update_dialog.isVisible() and (not self.window or not self.window.isVisible()):
                 self.restart.append('--background')
             self.app.quit()
 

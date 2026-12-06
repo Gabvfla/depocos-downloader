@@ -11,7 +11,7 @@ import tempfile
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-VERSION = '1.6.0'
+VERSION = '1.6.1'
 REPO = 'Gabvfla/depocos-downloader'
 API = f'https://api.github.com/repos/{REPO}/releases/latest'
 EXE = 'DePocosDownloader.exe'
@@ -83,7 +83,7 @@ def unpack(package, destination):
             raise ValueError('Pacote incompleto.')
 
 
-def install_latest(root):
+def install_latest(root, report=None):
     package = latest_package()
     if not package:
         return None
@@ -93,6 +93,8 @@ def install_latest(root):
     with tempfile.TemporaryDirectory(dir=root) as temp:
         stage = Path(temp)
         if not final.exists():
+            if report:
+                report(f'Baixando versão {version}…', 0)
             digest = hashlib.sha256()
             total = 0
             with urlopen(url, timeout=45) as response, (stage / 'release.zip').open('wb') as output:
@@ -102,8 +104,12 @@ def install_latest(root):
                         raise ValueError('Tamanho de download incorreto.')
                     digest.update(chunk)
                     output.write(chunk)
+                    if report:
+                        report(f'Baixando versão {version}…', total * 100 // size)
             if total != size or digest.hexdigest() != expected:
                 raise ValueError('Falha na verificação do download.')
+            if report:
+                report(f'Preparando versão {version}…', -1)
             unpack(stage / 'release.zip', stage / 'app')
             subprocess.run([str(stage / 'app' / EXE), '--verify-update', version],
                            check=True, timeout=45)
